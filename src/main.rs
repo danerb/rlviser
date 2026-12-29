@@ -15,6 +15,7 @@ mod settings;
 mod spectator;
 mod udp;
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::env;
 
 use bevy::{
@@ -37,13 +38,15 @@ enum GameLoadState {
     None,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Resource)]
 pub struct ServerPort {
     primary_port: u16,
     secondary_port: u16,
 }
 
-fn main() {
+#[cfg(not(target_arch = "wasm32"))]
+fn platform_app() -> App {
     let mut args = env::args();
 
     // read the first argument and treat it as the port to connect to (u16)
@@ -54,11 +57,21 @@ fn main() {
     #[cfg(debug_assertions)]
     assets::umodel::uncook().unwrap();
 
+    let mut app = App::new();
+    app.insert_resource(ServerPort {
+        primary_port,
+        secondary_port,
+    });
+    app
+}
+
+#[cfg(target_arch = "wasm32")]
+fn platform_app() -> App {
     App::new()
-        .insert_resource(ServerPort {
-            primary_port,
-            secondary_port,
-        })
+}
+
+fn main() {
+    platform_app()
         .add_plugins((
             DefaultPlugins
                 .set(TaskPoolPlugin {
@@ -84,6 +97,10 @@ fn main() {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "RLViser".into(),
+                        #[cfg(target_arch = "wasm32")]
+                        canvas: Some("#rlviser".into()),
+                        #[cfg(target_arch = "wasm32")]
+                        fit_canvas_to_parent: true,
                         present_mode: PresentMode::AutoNoVsync,
                         ..default()
                     }),

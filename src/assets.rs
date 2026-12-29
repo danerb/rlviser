@@ -627,7 +627,7 @@ impl AssetLoader for PskxLoader {
     }
 }
 
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
 pub mod umodel {
     use std::{
         fs,

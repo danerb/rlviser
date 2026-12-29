@@ -8,6 +8,24 @@ Any language can communicate with the visualizer by sending UDP packets in the c
 
 ![image](https://github.com/VirxEC/rlviser/assets/35614515/47613661-754a-4549-bcef-13df399645be)
 
+### Offline browser demo
+
+The WASM target displays a synthetic moving ball in the Soccar stadium using the existing Bevy renderer and embedded cache. It needs WebGL 2. Desktop builds still use UDP. The browser demo has no live connection, car simulation, state editing, free-flight camera or persistent settings.
+
+With Rust, Bash and Python 3 installed, run from the repository root:
+
+```sh
+rustup component add rustfmt
+rustup target add wasm32-unknown-unknown
+cargo install --locked wasm-bindgen-cli --version 0.2.123
+bash web/build.sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory target/web
+```
+
+Open <http://127.0.0.1:8000/>. The first build fetches the pinned Planus Git dependency. Match the bindgen CLI to Cargo.lock when updating dependencies. If you set CARGO_TARGET_DIR, serve its web subdirectory instead. The generated directory contains the embedded assets. Check permissions before redistributing it.
+
+To check playback, watch the ball and clock, press Escape to toggle the menu, then press P twice to pause and resume. Resize the window to check that the canvas follows its parent. The WebGL 2 profile omits atmospheric scattering, HDR and multisampling. The atmosphere pipeline requires fragment storage buffers unavailable in WebGL 2.
+
 ### Usage
 
 To see an example of how to communicate with the visualizer, see the [example](https://github.com/VirxEC/rocketsim-rs/blob/master/examples/rlviser_socket.rs) in the [rocketsim-rs](https://github.com/VirxEC/rocketsim-rs) repository.

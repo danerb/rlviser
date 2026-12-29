@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RLViser · Offline demo</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #101317; color: #e7edf4; font: 15px system-ui, sans-serif }
+    main { width: min(1120px, 96vw); margin: 4vh auto }
+    header { display: flex; align-items: center; justify-content: space-between }
+    h1 { font-size: 22px; font-weight: 650 }
+    small { color: #97d5ff; letter-spacing: .09em; text-transform: uppercase }
+    section { position: relative; height: min(72vh, 58vw); background: #20252b }
+    canvas { display: block; width: 100%; height: 100% }
+    canvas:focus-visible { outline: 2px solid #97d5ff }
+    #status { position: absolute; inset: 40% 5% auto; text-align: center; pointer-events: none }
+    footer { margin-top: 16px; color: #abb7c9 }
+    kbd { color: white; font: inherit; border: 1px solid #56606c; border-radius: 4px; padding: 1px 6px }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>RLViser</h1><small>Offline demo</small></header>
+    <section>
+      <canvas id="rlviser" tabindex="0" aria-label="Synthetic RocketSim scene"></canvas>
+      <p id="status" role="status">Loading viewer…</p>
+    </section>
+    <footer><kbd>Esc</kbd> Toggle menu &nbsp; <kbd>P</kbd> Pause or resume</footer>
+  </main>
+  <script type="module">
+    const status = document.querySelector('#status');
+    function fail(message) {
+      status.textContent = message;
+      status.hidden = false;
+    }
+    window.addEventListener('error', () => fail('Viewer error. Check the browser console.'));
+    try {
+      if (!document.createElement('canvas').getContext('webgl2')) {
+        fail('This demo requires WebGL 2. Check browser graphics acceleration.');
+      } else {
+        const { default: init } = await import('./rlviser.js');
+        await init();
+        status.hidden = true;
+      }
+    } catch (error) {
+      console.error(error);
+      fail('Could not start RLViser. Check the browser console.');
+    }
+  </script>
+</body>
+</html>

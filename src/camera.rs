@@ -5,8 +5,11 @@ use bevy::{
     color::palettes::css,
     core_pipeline::tonemapping::Tonemapping,
     light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, ShadowFilteringMethod, SunDisk, light_consts::lux},
-    pbr::{Atmosphere, AtmosphereSettings, ScatteringMedium},
     prelude::*,
+};
+#[cfg(not(target_arch = "wasm32"))]
+use bevy::{
+    pbr::{Atmosphere, AtmosphereSettings, ScatteringMedium},
     render::view::Hdr,
 };
 use bevy_egui::{EguiGlobalSettings, EguiStartupSet, PrimaryEguiContext};
@@ -40,7 +43,7 @@ pub const TIME_DISPLAY_POS: Vec2 = Vec2::new(0., 60.);
 fn setup(
     mut commands: Commands,
     mut egui_global_settings: ResMut<EguiGlobalSettings>,
-    mut scattering_mediums: ResMut<Assets<ScatteringMedium>>,
+    #[cfg(not(target_arch = "wasm32"))] mut scattering_mediums: ResMut<Assets<ScatteringMedium>>,
 ) {
     egui_global_settings.auto_create_primary_context = false;
 
@@ -67,7 +70,10 @@ fn setup(
     commands.spawn((
         PrimaryCamera::default(),
         Camera3d::default(),
+        #[cfg(not(target_arch = "wasm32"))]
         Hdr,
+        #[cfg(target_arch = "wasm32")]
+        Msaa::Off,
         Projection::Perspective(PerspectiveProjection {
             near: 5.,
             far: 50_000.,
@@ -77,11 +83,14 @@ fn setup(
         Transform::from_translation(Vec3::new(-3000., 1000., 0.)).looking_to(Vec3::X, Vec3::Y),
         Tonemapping::ReinhardLuminance,
         ShadowFilteringMethod::Gaussian,
+        #[cfg(not(target_arch = "wasm32"))]
         Msaa::default(),
         Spectator,
         MeshPickingCamera,
+        #[cfg(not(target_arch = "wasm32"))]
         Atmosphere::earthlike(scattering_mediums.add(ScatteringMedium::default())),
         Exposure::SUNLIGHT,
+        #[cfg(not(target_arch = "wasm32"))]
         AtmosphereSettings {
             aerial_view_lut_max_distance: 320.,
             scene_units_to_m: 0.01,
@@ -96,7 +105,10 @@ fn setup(
             clear_color: ClearColorConfig::None,
             ..default()
         },
+        #[cfg(not(target_arch = "wasm32"))]
         Hdr,
+        #[cfg(target_arch = "wasm32")]
+        Msaa::Off,
         PrimaryEguiContext,
     ));
 

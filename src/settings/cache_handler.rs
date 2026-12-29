@@ -20,7 +20,7 @@ static MESHES: RwLock<Option<FxHashMap<String, Vec<Handle<Mesh>>>>> = RwLock::ne
 static MESH_MATERIALS: RwLock<Option<FxHashMap<String, Vec<MeshMaterial>>>> = RwLock::new(None);
 static TEXTURES: RwLock<Option<FxHashMap<String, Handle<Image>>>> = RwLock::new(None);
 
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
 mod cache {
     use bevy::prelude::*;
 
@@ -31,7 +31,7 @@ mod cache {
     }
 }
 
-#[cfg(not(debug_assertions))]
+#[cfg(any(not(debug_assertions), target_arch = "wasm32"))]
 mod cache {
     use std::io::Cursor;
 
@@ -116,7 +116,7 @@ pub fn get_default_mesh_cache(path: &'static str, assets: &AssetServer, meshes: 
         return meshes[0].clone();
     }
 
-    if !cfg!(debug_assertions) {
+    if cfg!(any(not(debug_assertions), target_arch = "wasm32")) {
         unreachable!("Failed to load mesh {name}");
     }
 
@@ -149,7 +149,7 @@ pub fn get_mesh_cache<P: AsRef<Path>>(
             return Some(meshes);
         }
 
-        if !cfg!(debug_assertions) {
+        if cfg!(any(not(debug_assertions), target_arch = "wasm32")) {
             return None;
         }
 
@@ -333,7 +333,7 @@ pub fn get_material_cache<P: AsRef<Path>>(cache_path: P, asset_path: P, name: &s
             return Some(materials[0].clone());
         }
 
-        if !cfg!(debug_assertions) {
+        if cfg!(any(not(debug_assertions), target_arch = "wasm32")) {
             return None;
         }
 
@@ -386,7 +386,7 @@ pub fn get_texture_cache(
         return texture.clone();
     }
 
-    if !cfg!(debug_assertions) {
+    if cfg!(any(not(debug_assertions), target_arch = "wasm32")) {
         unreachable!("Failed to load texture {name}");
     }
 

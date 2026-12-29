@@ -60,14 +60,17 @@ impl Plugin for DebugOverlayPlugin {
                     update_render_info,
                     update_packet_smoothing,
                     update_calc_ball_rot,
-                    (
-                        update_speed.run_if(|options: Res<Options>, last: Res<GameSpeed>| options.game_speed != last.speed),
-                        update_paused.run_if(|options: Res<Options>, last: Res<GameSpeed>| options.paused != last.paused),
-                    )
-                        .run_if(resource_exists::<Connection>),
                 )
                     .run_if(resource_equals(MenuFocused::default())),
+                // The offline browser demo accepts playback shortcuts with its menu closed.
+                (
+                    update_speed.run_if(|options: Res<Options>, last: Res<GameSpeed>| options.game_speed != last.speed),
+                    update_paused.run_if(|options: Res<Options>, last: Res<GameSpeed>| options.paused != last.paused),
+                )
+                    .run_if(resource_exists::<Connection>)
+                    .run_if(|menu: Res<MenuFocused>| cfg!(target_arch = "wasm32") || menu.0),
                 update_camera_state,
+                #[cfg(not(target_arch = "wasm32"))]
                 write_settings_to_file,
             )
                 .chain(),
@@ -147,6 +150,7 @@ fn ui_system(
     render_info: Res<RenderInfo>,
     time: Res<Time>,
 ) {
+    #[cfg(not(target_arch = "wasm32"))]
     const MSAA_NAMES: [&str; 4] = ["Off", "2x", "4x", "8x"];
     const SHADOW_NAMES: [&str; 4] = ["Off", "0.5x", "1x", "2x"];
     const SMOOTHING_NAMES: [&str; 3] = ["None", "Interpolate", "Extrapolate"];
@@ -174,6 +178,7 @@ fn ui_system(
             ui.label(format!("FPS: {fps:.0}"));
 
             ui.collapsing("Graphics", |ui| {
+                #[cfg(not(target_arch = "wasm32"))]
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut options.vsync, "vsync");
                     ui.checkbox(&mut options.uncap_fps, "Uncap FPS");
@@ -187,6 +192,7 @@ fn ui_system(
                         SHADOW_NAMES.len(),
                         |i| SHADOW_NAMES[i],
                     );
+                    #[cfg(not(target_arch = "wasm32"))]
                     egui::ComboBox::from_label("MSAA")
                         .width(40.)
                         .show_index(ui, &mut options.msaa, MSAA_NAMES.len(), |i| MSAA_NAMES[i]);
@@ -290,7 +296,7 @@ fn update_speed(
     mut global: ResMut<GameSpeed>,
 ) {
     last_packet_send.0.tick(time.delta());
-    if last_packet_send.0.elapsed() < Duration::from_secs_f32(1. / 15.) {
+    if !cfg!(target_arch = "wasm32") && last_packet_send.0.elapsed() < Duration::from_secs_f32(1. / 15.) {
         last_packet_send.0.reset();
         return;
     }
@@ -368,6 +374,7 @@ fn update_daytime(options: Res<Options>, mut daytime: ResMut<DaylightOffset>) {
     daytime.day_speed = options.day_speed;
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn write_settings_to_file(
     time: Res<Time>,
     options: Res<Options>,
@@ -415,7 +422,7 @@ fn listen(
 
     if *last_focus != menu_focused.0 {
         let mut cursor_options = cursor_options.single_mut().unwrap();
-        cursor_options.grab_mode = if menu_focused.0 {
+        cursor_options.grab_mode = if menu_focused.0 || cfg!(target_arch = "wasm32") {
             CursorGrabMode::None
         } else if cfg!(windows) {
             CursorGrabMode::Confined
@@ -423,8 +430,8 @@ fn listen(
             CursorGrabMode::Locked
         };
 
-        cursor_options.visible = menu_focused.0;
-        picking_state.is_enabled = menu_focused.0;
+        cursor_options.visible = menu_focused.0 || cfg!(target_arch = "wasm32");
+        picking_state.is_enabled = menu_focused.0 && !cfg!(target_arch = "wasm32");
     }
 
     *last_focus = menu_focused.0;

@@ -1,3 +1,4 @@
+#[cfg(not(target_arch = "wasm32"))]
 use std::{
     fs,
     io::{self, Write},
@@ -11,7 +12,11 @@ pub struct GameOptions;
 
 impl Plugin for GameOptions {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Options::default_read_file())
+        #[cfg(not(target_arch = "wasm32"))]
+        let options = Options::default_read_file();
+        #[cfg(target_arch = "wasm32")]
+        let options = Options::default();
+        app.insert_resource(options)
             .insert_resource(BallCam::default())
             .insert_resource(UiOverlayScale::default())
             .insert_resource(ShowTime::default())
@@ -58,7 +63,7 @@ impl Default for Options {
             stop_day: true,
             daytime: 25.,
             day_speed: 1.,
-            msaa: 2,
+            msaa: if cfg!(target_arch = "wasm32") { 0 } else { 2 },
             camera_state: PrimaryCamera::Spectator,
             show_time: true,
             ui_scale: 1.,
@@ -73,6 +78,7 @@ impl Default for Options {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Options {
     const FILE_NAME: &'static str = "settings.txt";
 

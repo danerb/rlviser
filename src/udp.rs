@@ -1,10 +1,23 @@
+#[cfg(target_arch = "wasm32")]
+mod demo;
+#[cfg(target_arch = "wasm32")]
+use demo::establish_connection;
+
+#[cfg(not(target_arch = "wasm32"))]
+use crate::{
+    ServerPort,
+    flat::rocketsim::{self, PacketRef, Paused, Speed},
+};
 use std::{
     f32::consts::PI,
     fs,
     mem::{replace, swap},
+    time::Duration,
+};
+#[cfg(not(target_arch = "wasm32"))]
+use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
     thread,
-    time::Duration,
 };
 
 use bevy::{
@@ -22,18 +35,17 @@ use bevy::{
 use bevy_vector_shapes::prelude::*;
 use crossbeam_channel::{Receiver, Sender};
 use itertools::izip;
+#[cfg(not(target_arch = "wasm32"))]
 use planus::ReadAsRoot;
 use rustc_hash::FxHashMap;
 
 #[cfg(debug_assertions)]
 use crate::camera::EntityName;
 use crate::{
-    GameLoadState, ServerPort,
+    GameLoadState,
     assets::{BoostPickupGlows, CarWheelMesh, get_material, get_mesh_info},
     camera::{BOOST_INDICATOR_FONT_SIZE, BOOST_INDICATOR_POS, BoostAmount, HighlightedEntity, PrimaryCamera, TimeDisplay},
-    flat::rocketsim::{
-        self, AddRender, CarInfo, GameMode, GameState, Mat3, PacketRef, Paused, RemoveRender, Speed, Team, TileState,
-    },
+    flat::rocketsim::{AddRender, CarInfo, GameMode, GameState, Mat3, RemoveRender, Team, TileState},
     mesh::{BoostPadClicked, CarClicked, ChangeCarPos, LargeBoostPadLocRots},
     renderer::{RenderGroups, UdpRendererPlugin},
     settings::{
@@ -84,6 +96,7 @@ pub enum SendableUdp {
     State(GameState),
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn establish_connection(port: Res<ServerPort>, mut commands: Commands, mut state: ResMut<NextState<GameLoadState>>) {
     let out_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port.primary_port);
     let recv_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), port.secondary_port);
@@ -476,6 +489,7 @@ enum UdpUpdate {
 #[derive(Resource, Deref)]
 struct UdpUpdateStream(Receiver<UdpUpdate>);
 
+#[cfg(not(target_arch = "wasm32"))]
 fn start_udp_send_handler(socket: UdpSocket, out_addr: SocketAddr, outgoing: Receiver<SendableUdp>) {
     let mut builder = planus::Builder::with_capacity(1024);
 
@@ -514,6 +528,7 @@ fn start_udp_send_handler(socket: UdpSocket, out_addr: SocketAddr, outgoing: Rec
     });
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn start_udp_recv_handler(socket: UdpSocket, commands: &mut Commands) {
     let (tx, rx) = crossbeam_channel::unbounded();
 
@@ -1714,6 +1729,8 @@ impl Plugin for RocketSimPlugin {
                     establish_connection.run_if(in_state(GameLoadState::Connect)),
                     (
                         (
+                            #[cfg(target_arch = "wasm32")]
+                            demo::play,
                             apply_udp_updates,
                             (
                                 (
