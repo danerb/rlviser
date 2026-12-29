@@ -1,12 +1,17 @@
 #[cfg(target_arch = "wasm32")]
 mod demo;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod inbox;
+mod protocol;
 #[cfg(target_arch = "wasm32")]
-use demo::establish_connection;
+mod web;
+#[cfg(target_arch = "wasm32")]
+use web::establish_connection;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::{
     ServerPort,
-    flat::rocketsim::{self, PacketRef, Paused, Speed},
+    flat::rocketsim::{Message as WireMessage, Paused, Speed},
 };
 use std::{
     f32::consts::PI,
@@ -35,8 +40,6 @@ use bevy::{
 use bevy_vector_shapes::prelude::*;
 use crossbeam_channel::{Receiver, Sender};
 use itertools::izip;
-#[cfg(not(target_arch = "wasm32"))]
-use planus::ReadAsRoot;
 use rustc_hash::FxHashMap;
 
 #[cfg(debug_assertions)]
@@ -105,7 +108,7 @@ fn establish_connection(port: Res<ServerPort>, mut commands: Commands, mut state
     let (tx, rx) = crossbeam_channel::unbounded();
     commands.insert_resource(Connection(tx));
 
-    start_udp_recv_handler(socket.try_clone().unwrap(), &mut commands);
+    commands.insert_resource(start_udp_recv_handler(socket.try_clone().unwrap()));
     start_udp_send_handler(socket, out_addr, rx);
 
     state.set(GameLoadState::FieldExtra);
@@ -493,130 +496,74 @@ struct UdpUpdateStream(Receiver<UdpUpdate>);
 fn start_udp_send_handler(socket: UdpSocket, out_addr: SocketAddr, outgoing: Receiver<SendableUdp>) {
     let mut builder = planus::Builder::with_capacity(1024);
 
-    let msg = rocketsim::Packet {
-        message: rocketsim::Message::Connection(Box::default()),
-    };
-    let payload = builder.finish(msg, None);
-    let data_len_bin = u64::try_from(payload.len()).unwrap().to_be_bytes();
-    let bytes = [&data_len_bin[..], payload].concat();
-    socket.send_to(&bytes, out_addr).unwrap();
+    let handshake = protocol::encode(&mut builder, WireMessage::Connection(Box::default()));
+    socket.send_to(&handshake, out_addr).unwrap();
 
     thread::spawn(move || {
-        loop {
-            builder.clear();
-
-            let packet = match outgoing.recv() {
-                Ok(SendableUdp::State(state)) => rocketsim::Packet {
-                    message: rocketsim::Message::GameState(Box::new(state)),
-                },
-                Ok(SendableUdp::Speed(speed)) => rocketsim::Packet {
-                    message: rocketsim::Message::Speed(Box::new(Speed { speed })),
-                },
-                Ok(SendableUdp::Paused(paused)) => rocketsim::Packet {
-                    message: rocketsim::Message::Paused(Box::new(Paused { paused })),
-                },
-                Err(_) => return,
+        for command in outgoing {
+            let message = match command {
+                SendableUdp::State(state) => WireMessage::GameState(Box::new(state)),
+                SendableUdp::Speed(speed) => WireMessage::Speed(Box::new(Speed { speed })),
+                SendableUdp::Paused(paused) => WireMessage::Paused(Box::new(Paused { paused })),
             };
-
-            let payload = builder.finish(packet, None);
-            let data_len_bin = u64::try_from(payload.len()).unwrap().to_be_bytes();
-            let bytes = [&data_len_bin[..], payload].concat();
-            if socket.send_to(&bytes, out_addr).is_err() {
-                continue;
-            }
+            let _ = socket.send_to(&protocol::encode(&mut builder, message), out_addr);
         }
     });
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn start_udp_recv_handler(socket: UdpSocket, commands: &mut Commands) {
+fn start_udp_recv_handler(socket: UdpSocket) -> UdpUpdateStream {
     let (tx, rx) = crossbeam_channel::unbounded();
-
     thread::spawn(move || {
-        let mut packet_size_buffer = [0; 8];
-        let mut udp_buffer = Vec::with_capacity(1024);
-
+        // Never resize from a length supplied by the sender. Use the actual datagram size.
+        let mut buffer = vec![0; protocol::MAX_FRAME];
         loop {
-            udp_buffer.clear();
-
-            // read a u64 indicating the size of the incoming packet
-            #[cfg(windows)]
-            {
-                while let Err(e) = socket.peek_from(&mut packet_size_buffer) {
-                    if let Some(code) = e.raw_os_error() {
-                        if code == 10040 {
-                            break;
-                        }
-                    }
-
-                    thread::sleep(Duration::from_millis(100));
-                }
-            }
-
-            #[cfg(not(windows))]
-            {
-                while socket.peek_from(&mut packet_size_buffer).is_err() {
-                    thread::sleep(Duration::from_millis(100));
-                }
-            }
-
-            let packet_size = packet_size_buffer.len() + u64::from_be_bytes(packet_size_buffer) as usize;
-            udp_buffer.resize(packet_size, 0);
-            if socket.recv_from(&mut udp_buffer).is_err() {
-                continue;
-            }
-
-            let Ok(packet): Result<rocketsim::Packet, _> =
-                PacketRef::read_as_root(&udp_buffer[packet_size_buffer.len()..]).and_then(|packet| packet.try_into())
-            else {
+            let Ok((size, _)) = socket.recv_from(&mut buffer) else {
+                thread::sleep(Duration::from_millis(100));
                 continue;
             };
-
-            match packet.message {
-                rocketsim::Message::Quit(_) => {
-                    drop(tx.send(UdpUpdate::Exit));
-                    return;
-                }
-                rocketsim::Message::Connection(_) => {
-                    if tx.send(UdpUpdate::Connection).is_err() {
-                        return;
-                    }
-                }
-                rocketsim::Message::Speed(speed) => {
-                    if tx.send(UdpUpdate::Speed(speed.speed)).is_err() {
-                        return;
-                    }
-                }
-                rocketsim::Message::Paused(paused) => {
-                    if tx.send(UdpUpdate::Paused(paused.paused)).is_err() {
-                        return;
-                    }
-                }
-                rocketsim::Message::AddRender(add_render) => {
-                    if tx.send(UdpUpdate::AddRender(*add_render)).is_err() {
-                        return;
-                    }
-                }
-                rocketsim::Message::RemoveRender(remove_render) => {
-                    if tx.send(UdpUpdate::RemoveRender(*remove_render)).is_err() {
-                        return;
-                    }
-                }
-                rocketsim::Message::GameState(game_state) => {
-                    if tx.send(UdpUpdate::State(*game_state)).is_err() {
-                        return;
-                    }
-                }
+            let Some(update) = protocol::decode(&buffer[..size]) else {
+                continue;
+            };
+            let quit = matches!(update, UdpUpdate::Exit);
+            if tx.send(update).is_err() || quit {
+                break;
             }
         }
     });
+    UdpUpdateStream(rx)
+}
 
-    commands.insert_resource(UdpUpdateStream(rx));
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+#[ignore = "requires a local UDP socket"]
+fn desktop_udp_handshake_and_updates() {
+    let viewer = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let simulator = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let timeout = Duration::from_secs(3);
+    simulator.set_read_timeout(Some(timeout)).unwrap();
+    let destination = viewer.local_addr().unwrap();
+    let updates = start_udp_recv_handler(viewer.try_clone().unwrap());
+    let (tx, rx) = crossbeam_channel::unbounded();
+    start_udp_send_handler(viewer, simulator.local_addr().unwrap(), rx);
+    let mut buffer = [0; 1024];
+    let (size, from) = simulator.recv_from(&mut buffer).unwrap();
+    assert_eq!(from, destination);
+    assert!(matches!(protocol::decode(&buffer[..size]), Some(UdpUpdate::Connection)));
+    tx.send(SendableUdp::Paused(true)).unwrap();
+    let (size, _) = simulator.recv_from(&mut buffer).unwrap();
+    assert!(matches!(protocol::decode(&buffer[..size]), Some(UdpUpdate::Paused(true))));
+    simulator.send_to(&u64::MAX.to_be_bytes(), destination).unwrap();
+    simulator.send_to(&buffer[..size], destination).unwrap();
+    assert!(matches!(updates.recv_timeout(timeout), Ok(UdpUpdate::Paused(true))));
+    let quit = protocol::encode(&mut planus::Builder::new(), WireMessage::Quit(Box::default()));
+    simulator.send_to(&quit, destination).unwrap();
+    assert!(matches!(updates.recv_timeout(timeout), Ok(UdpUpdate::Exit)));
 }
 
 fn apply_udp_updates(
     time: Res<Time>,
-    socket: Res<Connection>,
+    socket: Option<Res<Connection>>,
     udp_updates: Res<UdpUpdateStream>,
     game_speed: Res<GameSpeed>,
     calc_ball_rot: Res<CalcBallRot>,
@@ -657,6 +604,7 @@ fn apply_udp_updates(
                 paused_update.write(PausedUpdate(paused));
             }
             UdpUpdate::Connection => {
+                let Some(socket) = &socket else { continue };
                 socket.send(SendableUdp::Paused(game_speed.paused)).unwrap();
                 socket.send(SendableUdp::Speed(game_speed.speed)).unwrap();
             }
@@ -1730,7 +1678,9 @@ impl Plugin for RocketSimPlugin {
                     (
                         (
                             #[cfg(target_arch = "wasm32")]
-                            demo::play,
+                            demo::play.run_if(resource_exists::<demo::Demo>),
+                            #[cfg(target_arch = "wasm32")]
+                            web::poll,
                             apply_udp_updates,
                             (
                                 (
@@ -1775,7 +1725,7 @@ impl Plugin for RocketSimPlugin {
                                         .run_if(|updated: Res<PacketUpdated>| !updated.0),
                                 ),
                                 (
-                                    listen,
+                                    listen.run_if(resource_exists::<Connection>),
                                     update_boost_meter,
                                     (dropshot_update_ball, update_tiles)
                                         .run_if(|game_mode: Res<GameMode>| *game_mode == GameMode::Dropshot),

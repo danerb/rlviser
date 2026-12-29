@@ -4560,6 +4560,7 @@ dependencies = [
  "include-flate",
  "itertools",
  "itoa",
+ "js-sys",
  "planus",
  "planus-codegen",
  "planus-translation",
@@ -4571,6 +4572,8 @@ dependencies = [
  "thiserror 2.0.18",
  "tracing",
  "walkdir",
+ "wasm-bindgen",
+ "web-sys",
  "zip",
 ]
 

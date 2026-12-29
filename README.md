@@ -8,9 +8,9 @@ Any language can communicate with the visualizer by sending UDP packets in the c
 
 ![image](https://github.com/VirxEC/rlviser/assets/35614515/47613661-754a-4549-bcef-13df399645be)
 
-### Offline browser demo
+### Browser viewer
 
-The WASM target displays a synthetic moving ball in the Soccar stadium using the existing Bevy renderer and embedded cache. It needs WebGL 2. Desktop builds still use UDP. The browser demo has no live connection, car simulation, state editing, free-flight camera or persistent settings.
+By default the WASM target displays a synthetic moving ball in the Soccar stadium using the existing Bevy renderer and embedded cache. It needs WebGL 2. Desktop builds still use UDP. The browser supports read-only WebSocket streams. State editing, free-flight camera and persistent settings are unavailable in this build.
 
 With Rust, Bash and Python 3 installed, run from the repository root:
 
@@ -25,6 +25,22 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory target/web
 Open <http://127.0.0.1:8000/>. The first build fetches the pinned Planus Git dependency. Match the bindgen CLI to Cargo.lock when updating dependencies. If you set CARGO_TARGET_DIR, serve its web subdirectory instead. The generated directory contains the embedded assets. Check permissions before redistributing it.
 
 To check playback, watch the ball and clock, press Escape to toggle the menu, then press P twice to pause and resume. Resize the window to check that the canvas follows its parent. The WebGL 2 profile omits atmospheric scattering, HDR and multisampling. The atmosphere pipeline requires fragment storage buffers unavailable in WebGL 2.
+
+#### Read-only streams
+
+Open the viewer with `?stream=local` to select live playback. For example, `https://host/viewer/?stream=local` connects to `wss://host/viewer/streams/local/ws`. HTTP uses plain WS for local testing. Serve the page from a directory URL ending in a slash or its index.html. Stream names take 1–64 ASCII letters, digits, underscores or hyphens. Reload with a different name to switch streams. The static Python server above only supports offline playback.
+
+Supply one complete RLViser UDP datagram per binary WebSocket message. Keep the 8-byte big-endian payload length and Planus packet intact. The bridge is external and owns any required simulator handshake. Use trusted sources. The decoder checks framing, tick rate and speed but does not validate all scene data.
+
+The browser shows the last state received between frames without interpolation. It preserves event order within a budget of 128 non-state events and 1 MiB of event frames per drain. On overflow or disconnect it clears debug groups and retries after two seconds. The bridge should send a fresh snapshot and current events on subscription. A gap of two seconds in active playback marks the scene stale and leaves the last frame visible. Quit ends the stream until reload. Live mode sends no controls.
+
+For a loopback test, run a bridge listening on UDP 127.0.0.1:45243, then start this synthetic sender in another terminal. It sends a moving ball at about 20 Hz with a clock starting at 1:00.
+
+```sh
+cargo run --locked --no-default-features --example send_state
+```
+
+Run the decoder and inbox tests with `cargo test --locked --no-default-features`. To exercise the desktop UDP handshake on ephemeral loopback ports, also run `cargo test --locked --no-default-features desktop_udp_handshake_and_updates -- --ignored`.
 
 ### Usage
 

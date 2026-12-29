@@ -22,12 +22,12 @@
 </head>
 <body>
   <main>
-    <header><h1>RLViser</h1><small>Offline demo</small></header>
+    <header><h1>RLViser</h1><small id="source" role="status">Offline demo</small></header>
     <section>
       <canvas id="rlviser" tabindex="0" aria-label="Synthetic RocketSim scene"></canvas>
       <p id="status" role="status">Loading viewer…</p>
     </section>
-    <footer><kbd>Esc</kbd> Toggle menu &nbsp; <kbd>P</kbd> Pause or resume</footer>
+    <footer><kbd>Esc</kbd> Toggle menu &nbsp; <span id="controls"><kbd>P</kbd> Pause or resume</span></footer>
   </main>
   <script type="module">
     const status = document.querySelector('#status');
@@ -36,17 +36,37 @@
       status.hidden = false;
     }
     window.addEventListener('error', () => fail('Viewer error. Check the browser console.'));
-    try {
-      if (!document.createElement('canvas').getContext('webgl2')) {
-        fail('This demo requires WebGL 2. Check browser graphics acceleration.');
-      } else {
-        const { default: init } = await import('./rlviser.js');
-        await init();
-        status.hidden = true;
+    // A stream ID selects a sibling endpoint on the same host, including under a URL prefix.
+    const stream = new URLSearchParams(location.search).get('stream');
+    if (stream !== null && !/^[A-Za-z0-9_-]{1,64}$/.test(stream)) {
+      document.querySelector('#source').textContent = 'Invalid stream';
+      fail('Expected a stream name using letters, digits, underscores or hyphens.');
+    } else {
+      if (stream !== null) {
+        const url = new URL(`./streams/${stream}/ws`, location.href);
+        url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const canvas = document.querySelector('#rlviser');
+        canvas.dataset.stream = url.href;
+        canvas.setAttribute('aria-label', 'RocketSim stream ' + stream);
+        document.title = 'RLViser · ' + stream;
+        document.querySelector('#source').textContent = 'Connecting';
+        document.querySelector('#controls').textContent = 'Read only · ' + stream;
       }
-    } catch (error) {
-      console.error(error);
-      fail('Could not start RLViser. Check the browser console.');
+      await start();
+    }
+    async function start() {
+      try {
+        if (!document.createElement('canvas').getContext('webgl2')) {
+          fail('RLViser requires WebGL 2. Check browser graphics acceleration.');
+        } else {
+          const { default: init } = await import('./rlviser.js');
+          await init();
+          status.hidden = true;
+        }
+      } catch (error) {
+        console.error(error);
+        fail('Could not start RLViser. Check the browser console.');
+      }
     }
   </script>
 </body>

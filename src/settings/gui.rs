@@ -144,6 +144,7 @@ fn update_render_info(
 }
 
 fn ui_system(
+    connection: Option<Res<Connection>>,
     mut menu_focused: ResMut<MenuFocused>,
     mut options: ResMut<Options>,
     mut context: Single<&mut EguiContext, With<PrimaryEguiContext>>,
@@ -198,27 +199,31 @@ fn ui_system(
                         .show_index(ui, &mut options.msaa, MSAA_NAMES.len(), |i| MSAA_NAMES[i]);
                 });
 
-                egui::ComboBox::from_label("Packet smoothing").width(100.).show_index(
-                    ui,
-                    &mut options.packet_smoothing as &mut usize,
-                    SMOOTHING_NAMES.len(),
-                    |i| SMOOTHING_NAMES[i],
-                );
-                ui.checkbox(&mut options.calc_ball_rot, "Ignore packet ball rotation");
+                ui.add_enabled_ui(connection.is_some(), |ui| {
+                    egui::ComboBox::from_label("Packet smoothing").width(100.).show_index(
+                        ui,
+                        &mut options.packet_smoothing as &mut usize,
+                        SMOOTHING_NAMES.len(),
+                        |i| SMOOTHING_NAMES[i],
+                    );
+                    ui.checkbox(&mut options.calc_ball_rot, "Ignore packet ball rotation");
+                });
             });
 
             egui::CollapsingHeader::new("World settings")
                 .default_open(true)
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Game speed");
-                        ui.add(
-                            egui::DragValue::new(&mut options.game_speed)
-                                .range(0.01..=10.0)
-                                .speed(0.02)
-                                .fixed_decimals(2),
-                        );
-                        ui.checkbox(&mut options.paused, "Paused");
+                    ui.add_enabled_ui(connection.is_some(), |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Game speed");
+                            ui.add(
+                                egui::DragValue::new(&mut options.game_speed)
+                                    .range(0.01..=10.0)
+                                    .speed(0.02)
+                                    .fixed_decimals(2),
+                            );
+                            ui.checkbox(&mut options.paused, "Paused");
+                        });
                     });
 
                     ui.add_space(15.);

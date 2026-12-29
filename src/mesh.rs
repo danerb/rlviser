@@ -67,6 +67,7 @@ impl Plugin for FieldLoaderPlugin {
                                 change_ball_pos.run_if(on_message::<ChangeBallPos>),
                                 change_car_pos.run_if(on_message::<ChangeCarPos>),
                             )
+                                .run_if(resource_exists::<Connection>)
                                 .run_if(|last_state_set: Res<StateSetTime>| {
                                     // Limit state setting to avoid bogging down the simulation with state setting requests
                                     last_state_set.0.elapsed() >= Duration::from_secs_f32(1. / 30.)
