@@ -10,6 +10,12 @@ Any language can communicate with the visualizer by sending UDP packets in the c
 
 ### Browser viewer
 
+The `wasm` branch of this fork adds client-side rendering to upstream revision `a4e5240`. The fork's `master` branch retains the upstream baseline. Keep new browser work on `wasm` and merge upstream changes there after native and web checks pass.
+
+For live playback use [rlviser-bridge](https://github.com/danerb/rlviser-bridge) on `main`. The [standalone sender](https://github.com/danerb/rocketsim-test) on `main` exercises the same UDP stream without a trainer. The multi-stream setup was tested with viewer `46c4b72`, bridge `309a807` and sender `d75ccb6` using rocketsim_rs 0.37.0.
+
+Build locally. The inherited cache.zip is unchanged. The source code license does not establish redistribution rights for third-party game assets. No browser build or extracted game files are published by this branch's checks.
+
 By default the WASM target displays a synthetic moving ball in the Soccar stadium using the existing Bevy renderer and embedded cache. It needs WebGL 2. Desktop builds still use UDP. The browser supports read-only WebSocket streams. State editing, free-flight camera and persistent settings are unavailable in this build.
 
 With Rust, Bash and Python 3 installed, run from the repository root:
