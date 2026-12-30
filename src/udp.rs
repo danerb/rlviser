@@ -843,7 +843,7 @@ fn pre_update_car(
     render_device: Option<Res<RenderDevice>>,
     mut prev_tick_count: Local<u64>,
 ) {
-    if *prev_tick_count == states.current.tick_count {
+    if *prev_tick_count == states.current.tick_count && !cars.is_empty() {
         return;
     }
 

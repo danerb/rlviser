@@ -9,7 +9,21 @@
     * { box-sizing: border-box }
     body { margin: 0; background: #101317; color: #e7edf4; font: 15px system-ui, sans-serif }
     main { width: min(1120px, 96vw); margin: 4vh auto }
-    header { display: flex; align-items: center; justify-content: space-between }
+    header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 12px }
+    #source { margin-left: auto }
+    label { font-size: 13px; color: #abb7c9 }
+    select { color: #e7edf4; background: #202832; font: inherit; font-size: 15px;
+             padding: 7px 10px; border: 1px solid #485765; border-radius: 6px;
+             margin-left: 6px; max-width: min(48vw, 290px) }
+    select:focus-visible { outline: 2px solid #97d5ff }
+    canvas[data-waiting] { opacity: 0 }
+    canvas:not([data-waiting]) + #waiting { display: none }
+    #waiting { position: absolute; inset: 45% 5% auto; text-align: center; pointer-events: none }
+    @media (max-width: 560px) {
+      header { gap: 8px }
+      label { order: 3; width: 100% }
+      h1 { margin: 4px 0 }
+    }
     h1 { font-size: 22px; font-weight: 650 }
     small { color: #97d5ff; letter-spacing: .09em; text-transform: uppercase }
     section { position: relative; height: min(72vh, 58vw); background: #20252b }
@@ -22,9 +36,14 @@
 </head>
 <body>
   <main>
-    <header><h1>RLViser</h1><small id="source" role="status">Offline demo</small></header>
+    <header>
+      <h1>RLViser</h1>
+      <label hidden>Simulation <select id="simulation"></select></label>
+      <small id="source" role="status">Offline demo</small>
+    </header>
     <section>
       <canvas id="rlviser" tabindex="0" aria-label="Synthetic RocketSim scene"></canvas>
+      <p id="waiting">Waiting for the first state…</p>
       <p id="status" role="status">Loading viewer…</p>
     </section>
     <footer><kbd>Esc</kbd> Toggle menu &nbsp; <span id="controls"><kbd>P</kbd> Pause or resume</span></footer>
@@ -36,22 +55,69 @@
       status.hidden = false;
     }
     window.addEventListener('error', () => fail('Viewer error. Check the browser console.'));
-    // A stream ID selects a sibling endpoint on the same host, including under a URL prefix.
-    const stream = new URLSearchParams(location.search).get('stream');
-    if (stream !== null && !/^[A-Za-z0-9_-]{1,64}$/.test(stream)) {
-      document.querySelector('#source').textContent = 'Invalid stream';
-      fail('Expected a stream name using letters, digits, underscores or hyphens.');
-    } else {
-      if (stream !== null) {
-        const url = new URL(`./streams/${stream}/ws`, location.href);
-        url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const canvas = document.querySelector('#rlviser');
-        canvas.dataset.stream = url.href;
-        canvas.setAttribute('aria-label', 'RocketSim stream ' + stream);
-        document.title = 'RLViser · ' + stream;
-        document.querySelector('#source').textContent = 'Connecting';
-        document.querySelector('#controls').textContent = 'Read only · ' + stream;
+    const canvas = document.querySelector('#rlviser');
+    const source = document.querySelector('#source');
+    const select = document.querySelector('#simulation');
+    const valid = name => typeof name === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(name);
+    const current = () => new URLSearchParams(location.search).get('stream');
+    const initial = current();
+
+    // The catalog is optional for static offline hosting and direct WebSocket links.
+    async function catalog() {
+      try {
+        const response = await fetch('./streams.json', {cache: 'no-store', signal: AbortSignal.timeout(2500)});
+        if (!response.ok) return null;
+        const names = await response.json();
+        return Array.isArray(names) && names.every(valid) ? names : null;
+      } catch { return null; }
+    }
+
+    function connect(name, switching) {
+      const url = new URL(`./streams/${name}/ws`, location.href);
+      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      canvas.dataset.stream = url.href;
+      canvas.setAttribute('aria-label', 'RocketSim stream ' + name);
+      document.title = 'RLViser · ' + name;
+      source.textContent = 'Connecting';
+      document.querySelector('#controls').textContent = 'Read only · ' + name;
+      if (switching) {
+        canvas.dataset.waiting = '';
+        canvas.dataset.switch = '';
+        canvas.focus({preventScroll: true});
       }
+    }
+
+    const names = await catalog();
+    const known = name => valid(name) && (!names || names.includes(name));
+    if (names?.length) {
+      select.add(new Option('Offline demo', ''));
+      for (const name of names) select.add(new Option(name, name));
+      select.value = initial ?? '';
+      select.parentElement.hidden = false;
+      select.addEventListener('change', () => {
+        const url = new URL(location.href);
+        if (select.value) url.searchParams.set('stream', select.value);
+        else url.searchParams.delete('stream');
+        // Offline mode has a different Bevy schedule and requires a fresh startup.
+        if (!known(initial) || !select.value) {
+          location.assign(url);
+          return;
+        }
+        history.pushState(null, '', url);
+        connect(select.value, true);
+      });
+      window.addEventListener('popstate', () => {
+        const name = current();
+        if (!known(initial) || !known(name)) return location.reload();
+        select.value = name;
+        connect(name, true);
+      });
+    }
+    if (initial !== null && !known(initial)) {
+      source.textContent = valid(initial) ? 'Unknown stream' : 'Invalid stream';
+      fail(names?.length ? 'Choose an available simulation above.' : 'Check the stream name.');
+    } else {
+      if (initial !== null) connect(initial, false);
       await start();
     }
     async function start() {

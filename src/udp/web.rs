@@ -47,6 +47,7 @@ impl Drop for Session {
 }
 
 pub(super) struct Live {
+    canvas: Element,
     url: String,
     status: Option<Element>,
     session: Option<Session>,
@@ -90,6 +91,12 @@ pub(super) fn establish_connection(
     // Deliberately omit Connection: no control sender, state edits or handshake replies.
     commands.queue(move |world: &mut World| {
         world.insert_non_send_resource(Live {
+            canvas: web_sys::window()
+                .unwrap()
+                .document()
+                .unwrap()
+                .get_element_by_id("rlviser")
+                .unwrap(),
             url,
             status: web_sys::window().unwrap().document().unwrap().get_element_by_id("source"),
             session: None,
@@ -107,9 +114,34 @@ pub(super) fn poll(
     mut groups: ResMut<RenderGroups>,
     mut options: ResMut<Options>,
     mut speed: ResMut<GameSpeed>,
+    mut commands: Commands,
+    entities: Query<Entity, Or<(With<Car>, With<BoostPadI>)>>,
+    mut states: ResMut<GameStates>,
+    mut user_cars: ResMut<UserCarStates>,
 ) {
     let Some(mut live) = live else { return };
     let now = time.elapsed_secs_f64();
+    // Consume a switch before draining callbacks from the previous WebSocket.
+    if live.canvas.has_attribute("data-switch") {
+        let _ = live.canvas.remove_attribute("data-switch");
+        if let Some(url) = live.canvas.get_attribute("data-stream") {
+            live.session = None;
+            live.url = url;
+            live.retry_at = 0.;
+            live.last_state = None;
+            groups.groups.clear();
+            speed.paused = false;
+            speed.speed = 1.;
+            options.paused = false;
+            options.game_speed = 1.;
+            // Different simulators can reuse the same car IDs with different bodies/teams.
+            for entity in &entities {
+                commands.entity(entity).despawn();
+            }
+            *states = GameStates::default();
+            *user_cars = UserCarStates::default();
+        }
+    }
     if live.session.is_none() {
         if now < live.retry_at {
             return;
@@ -148,6 +180,7 @@ pub(super) fn poll(
     }
     if let Some(state) = pending.latest {
         if live.last_state.is_none() {
+            let _ = live.canvas.remove_attribute("data-waiting");
             live.show("Live · read only");
         }
         live.last_state = Some(now);
