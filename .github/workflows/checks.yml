@@ -13,6 +13,8 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,9 +22,10 @@ jobs:
       - run: rustup update stable --no-self-update
       - run: rustup default stable
       - run: rustup component add rustfmt
-      - run: cargo fmt --check
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev
+      # The build script generates src/flat.rs, which rustfmt follows.
       - run: cargo check --locked
+      - run: cargo fmt --check
       - run: cargo test --locked --no-default-features
       - run: cargo test --locked --no-default-features desktop_udp_handshake_and_updates -- --ignored
   wasm:
